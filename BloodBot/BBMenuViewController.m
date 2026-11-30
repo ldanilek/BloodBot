@@ -16,7 +16,10 @@
 
 @interface BBMenuViewController () <BBButtonDelegate, BBChooserDelegate, BBGameDelegate>
 
-@property BOOL loaded;
+@property (nonatomic) IBOutletCollection(UIButton) NSArray<UIButton *> *choiceButtons;
+@property (nonatomic, weak) IBOutlet UILabel *tutorialsLabel;
+@property (nonatomic) BBButtonView *playButton;
+@property (nonatomic) NSArray<BBButtonView *> *tutorialButtons;
 
 @property BBPerson personSelected;
 @property BBPathogenType pathogenSelected;
@@ -57,7 +60,6 @@
         if (!dict) dict = [NSMutableDictionary dictionary];
         [dict setObject:[NSNumber numberWithInt:score] forKey:self.levelHash];
         [[NSUserDefaults standardUserDefaults] setObject:dict forKey:HIGH_SCORE_KEY];
-        [[NSUserDefaults standardUserDefaults] synchronize];
         self.highScoreLabel.text=[NSString stringWithFormat:@"High score for these settings: %d", [self highScore]];
     }
 }
@@ -93,19 +95,18 @@
 
 #define TUTORIALS @[@"Navigation", @"Obstacles", @"Pathogens"]
 
-- (void)prepareForSegue:(UIStoryboardSegue *)segue sender:(BBButtonView *)sender {
+- (void)prepareForSegue:(UIStoryboardSegue *)segue sender:(UIView *)sender {
     if ([segue.identifier isEqualToString:@"Play"]) {
-        BBLevelType levelType;
-        levelType.person=self.personSelected;
-        levelType.pathogenType=self.pathogenSelected;
-        levelType.location=self.locationSelected;
-        [(BBMyScene *)segue.destinationViewController setLevelType:levelType];
-        [(BBViewController *)segue.destinationViewController setDelegate:self];
-        if ([TUTORIALS containsObject:sender.text]) {
-            [segue.destinationViewController setTutorialName:sender.text];
+        BBViewController *game = segue.destinationViewController;
+        game.levelType = self.currentLevel;
+        game.delegate = self;
+        NSString *title = [(BBButtonView *)sender currentTitle];
+        if ([TUTORIALS containsObject:title]) {
+            game.tutorialName = title;
         }
     } else {
         BBChooserViewController *chooser = segue.destinationViewController;
+        chooser.preferredContentSize = CGSizeMake(300, 400);
         chooser.chooserType=(BBChooserType)sender.tag;
         chooser.delegate=self;
         switch ((BBChooserType)sender.tag) {
@@ -127,77 +128,81 @@
     }
 }
 
-- (BBButtonView *)makeButton:(NSString *)buttonText center:(CGPoint)center type:(BBChooserType)levelType {
-    int buttonHeight=40;
-    int buttonWidth = 150;
-    BBButtonView *button = [[BBButtonView alloc] initWithFrame:CGRectMake(center.x-buttonWidth/2, center.y-buttonHeight/2, buttonWidth, buttonHeight)];
+- (BBButtonView *)makeButton:(NSString *)buttonText {
+    BBButtonView *button = [[BBButtonView alloc] initWithFrame:CGRectZero];
     button.delegate=self;
     button.text=buttonText;
     button.buttonColor=[UIColor redColor];
     button.textColor=[UIColor whiteColor];
-    button.tag=levelType;
-    [self.view addSubview:button];
     return button;
 }
 
-#define CHOICE_CENTER 100
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.playButton = [self makeButton:@"Play"];
+    [self.view addSubview:self.playButton];
+    NSMutableArray<BBButtonView *> *buttons = [NSMutableArray array];
+    for (NSString *name in TUTORIALS) {
+        BBButtonView *button = [self makeButton:name];
+        [self.tutorialsView addSubview:button];
+        [buttons addObject:button];
+    }
+    self.tutorialButtons = buttons;
+
+    BBLevelType savedLevel = [self.class savedLevel];
+    [self choose:savedLevel.location forType:BBLocationChooser named:LOCATION_NAMES[savedLevel.location]];
+    [self choose:savedLevel.pathogenType forType:BBPathogenChooser named:PATHOGEN_NAMES[savedLevel.pathogenType]];
+    [self choose:savedLevel.person forType:BBPersonChooser named:PEOPLE_NAMES[savedLevel.person]];
+}
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    if (!self.loaded) {
-        self.loaded=YES;
-        int size = self.view.bounds.size.width;
-        self.personSelected=BBPersonAverage;
-        self.locationSelected=BBLocationVenaCava;
-        self.pathogenSelected=BBPathogenTB;
-        [self makeButton:@"Play" center:CGPointMake(size/2, CHOICE_CENTER+100) type:0];
-        
-        //adview settup
-        // self.adView = [[ADBannerView alloc] initWithAdType:ADAdTypeBanner];
-        // [self.view addSubview:self.adView];
-        CGRect contentFrame = self.view.bounds;
-        CGRect bannerFrame = CGRectZero;
-        // bannerFrame.size = [self.adView sizeThatFits:contentFrame.size];
-        // bannerFrame.origin.y = contentFrame.size.height-bannerFrame.size.height;
-        // [self.adView setFrame:bannerFrame];
-        
-        self.highScoreLabel.text=[NSString stringWithFormat:@"High score for these settings: %d", [self highScore]];
-        
-        self.tutorialsView.minimumZoomScale = 0.001;
-        int tutorialIndex = 0;
-        int TUTORIAL_WIDTH = 150;
-        int TUTORIAL_PAD = 20;
-        int startX = self.view.bounds.size.width/2-(TUTORIAL_WIDTH*TUTORIALS.count+TUTORIAL_PAD*(TUTORIALS.count-1))/2;
-        for (NSString *tutorialName in TUTORIALS) {
-            CGRect frame = CGRectMake(startX + tutorialIndex*(TUTORIAL_WIDTH+TUTORIAL_PAD), 10, TUTORIAL_WIDTH, 50);
-            BBButtonView *tutorialButton = [[BBButtonView alloc] initWithFrame:frame];
-            tutorialButton.text=tutorialName;
-            [self.tutorialsView addSubview:tutorialButton];
-            tutorialButton.buttonColor=[UIColor redColor];
-            tutorialButton.textColor=[UIColor whiteColor];
-            tutorialButton.delegate=self;
-            tutorialIndex++;
-        }
-        
-        //load saved settings
-        BBLevelType savedLevel = [self.class savedLevel];
-        [self choose:savedLevel.location forType:BBLocationChooser named:LOCATION_NAMES[savedLevel.location]];
-        [self choose:savedLevel.pathogenType forType:BBPathogenChooser named:PATHOGEN_NAMES[savedLevel.pathogenType]];
-        [self choose:savedLevel.person forType:BBPersonChooser named:PEOPLE_NAMES[savedLevel.person]];
+    CGRect safe = self.view.safeAreaLayoutGuide.layoutFrame;
+    CGFloat centerX = CGRectGetMidX(safe);
+    CGFloat top = CGRectGetMinY(safe);
+    CGFloat columnsWidth = MIN(582, CGRectGetWidth(safe));
+    CGFloat columnWidth = columnsWidth / 3;
+    NSArray<UILabel *> *labels = @[self.pathogenLabel, self.locationLabel, self.personLabel];
+    for (UIButton *button in self.choiceButtons) {
+        CGFloat x = centerX + (1 - button.tag) * columnWidth - columnWidth / 2;
+        UILabel *label = labels[button.tag];
+        label.adjustsFontSizeToFitWidth = YES;
+        label.frame = CGRectMake(x, top + 11, columnWidth, 42);
+        button.titleLabel.adjustsFontSizeToFitWidth = YES;
+        button.frame = CGRectMake(x, top + 53, columnWidth, 44);
     }
-    [self.view layoutSubviews];
+    self.highScoreLabel.frame = CGRectMake(centerX - columnsWidth / 2, top + 99, columnsWidth, 21);
+    self.playButton.frame = CGRectMake(centerX - 75, top + 180, 150, 44);
+
+    CGFloat tutorialTop = top + MAX(238, CGRectGetHeight(safe) * 0.75);
+    self.tutorialsLabel.frame = CGRectMake(CGRectGetMinX(safe), tutorialTop, CGRectGetWidth(safe), 21);
+    self.tutorialsView.frame = CGRectMake(CGRectGetMinX(safe), tutorialTop + 24, CGRectGetWidth(safe), 60);
+    CGFloat gap = 12;
+    CGFloat tutorialWidth = MIN(150, MAX(100, (CGRectGetWidth(safe) - gap * 2) / 3));
+    CGFloat rowWidth = tutorialWidth * 3 + gap * 2;
+    CGFloat x = MAX(0, (CGRectGetWidth(safe) - rowWidth) / 2);
+    for (BBButtonView *button in self.tutorialButtons) {
+        button.frame = CGRectMake(x, 0, tutorialWidth, 50);
+        x += tutorialWidth + gap;
+    }
+    self.tutorialsView.contentSize = CGSizeMake(MAX(rowWidth, CGRectGetWidth(safe)), 60);
 }
 
 #define STORED_LEVEL_KEY @"key for storing last used level"
 
 //save as integer hash
 + (BBLevelType)savedLevel {
-    return unhashLevel([[NSUserDefaults standardUserDefaults] integerForKey:STORED_LEVEL_KEY]);
+    BBLevelType level = unhashLevel([[NSUserDefaults standardUserDefaults] integerForKey:STORED_LEVEL_KEY]);
+    if ((NSUInteger)level.person >= PEOPLE_NAMES.count ||
+        (NSUInteger)level.location >= LOCATION_NAMES.count ||
+        (NSUInteger)level.pathogenType >= PATHOGEN_NAMES.count) {
+        return unhashLevel(0);
+    }
+    return level;
 }
 
 - (void)saveLevel {
     [[NSUserDefaults standardUserDefaults] setInteger:levelHash(self.currentLevel) forKey:STORED_LEVEL_KEY];
-    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 - (void)didReceiveMemoryWarning

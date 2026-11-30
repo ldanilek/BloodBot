@@ -108,10 +108,11 @@ static BBLevelType unhashLevel(NSUInteger hash) {
 @interface BBObject : NSObject
 
 @property BOOL displayed;
+@property (nonatomic, readonly) BOOL attached;
 
 - (BOOL)nodeIs:(SKNode *)node;
 
-@property id <BBObjectDelegate> delegate;
+@property (nonatomic, weak) id <BBObjectDelegate> delegate;
 
 //designated initializer is init
 //init does not create node or physics body, but they are lazily instantiated.
