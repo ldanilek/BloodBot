@@ -10,11 +10,22 @@
 #import "../BloodBot/BBMyScene.h"
 
 @interface BBMyScene (Testing)
+- (void)createObjects;
 - (void)addPathogen;
 - (NSSet<BBPathogen *> *)pathogens;
 - (SKLabelNode *)powerLabel;
 - (SKLabelNode *)tutorialLabel;
 - (int)pathogensMissed;
+@end
+
+@interface BBSpawnCountingScene : BBMyScene
+@property NSUInteger spawnTicks;
+@end
+
+@implementation BBSpawnCountingScene
+- (void)createObjects {
+    self.spawnTicks++;
+}
 @end
 
 @interface BloodBotTests : XCTestCase
@@ -70,6 +81,25 @@
     for (int i = 0; i <= 3; i++) [scene update:200 + i * 0.25];
     XCTAssertEqual(scene.score, 10);
     XCTAssertEqualObjects(scene.tutorialLabel.text, @"You are controlling a blue robot in someone's bloodstream");
+}
+
+- (void)testSpawnClockCatchesUpWithoutDroppingFrameOvershoot {
+    BBSpawnCountingScene *scene = [[BBSpawnCountingScene alloc] initWithSize:CGSizeMake(1024, 768)];
+    scene.levelType = (BBLevelType){BBPersonAverage, BBLocationVenaCava, BBPathogenTB};
+    [scene update:1];
+    [scene update:1.45];
+    XCTAssertEqual(scene.spawnTicks, 2);
+    [scene update:1.65];
+    XCTAssertEqual(scene.spawnTicks, 3);
+}
+
+- (void)testTutorialClockPreservesTheOriginalMessageDeadlines {
+    BBMyScene *scene = [self makeScene];
+    scene.tutorialName = @"Navigation";
+    for (int i = 0; i <= 7; i++) [scene update:100 + i * 0.3125];
+    XCTAssertEqualObjects(scene.tutorialLabel.text, @"You are controlling a blue robot in someone's bloodstream");
+    for (int i = 8; i <= 32; i++) [scene update:100 + i * 0.3125];
+    XCTAssertEqualObjects(scene.tutorialLabel.text, @"Hold down your finger to attract the robot");
 }
 
 - (void)testEscapedPathogenStopsBeingTracked {

@@ -597,7 +597,7 @@ static double uniform(double min, double max) {
         self.tutorialLabel.text = messages[self.tutorialMessage];
         self.tutorialMessage++;
     }
-    self.nextTutorialTime = self.tutorialMessage < messages.count ? self.playingTime + 8 : INFINITY;
+    self.nextTutorialTime = self.tutorialMessage < messages.count ? self.nextTutorialTime + 8 : INFINITY;
 }
 
 - (NSArray *)tutorialMessages {
@@ -678,9 +678,9 @@ static double uniform(double min, double max) {
         }
         self.currentTime=currentTime;
 
-        if (self.playingTime >= self.nextSpawnTime) {
+        while (self.playingTime >= self.nextSpawnTime) {
             [self createObjects];
-            self.nextSpawnTime = self.playingTime + WAIT_BETWEEN_ADDING;
+            self.nextSpawnTime += WAIT_BETWEEN_ADDING;
         }
         if (self.tutorialLabel && self.playingTime >= self.nextTutorialTime) {
             [self displayTutorialMessage];
