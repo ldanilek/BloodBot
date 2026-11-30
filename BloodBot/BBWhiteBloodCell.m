@@ -63,7 +63,6 @@
         self.node.physicsBody.restitution=1;
         self.node.physicsBody.linearDamping=.2;
         self.node.physicsBody.contactTestBitMask=2;
-        if (UIUserInterfaceIdiomPhone==UI_USER_INTERFACE_IDIOM())[self.node runAction:[SKAction scaleTo:.5 duration:.01]];
     }
     return self;
 }

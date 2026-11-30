@@ -60,8 +60,10 @@
         CGMutablePathRef ref = CGPathCreateMutable();
         CGPathMoveToPoint(ref, NULL, outline[count-1].x, outline[count-1].y);
         CGPathAddLines(ref, NULL, outline, count);
-        CGPathRef path = CGPathCreateCopy(ref);
-        return [SKPhysicsBody bodyWithPolygonFromPath:path];
+        CGPathCloseSubpath(ref);
+        SKPhysicsBody *body = [SKPhysicsBody bodyWithPolygonFromPath:ref];
+        CGPathRelease(ref);
+        return body;
     }
 }
 
@@ -107,10 +109,13 @@
     [node addChild:self.node];
 }
 
+- (BOOL)attached {
+    return self.node.parent != nil;
+}
+
 - (void)remove {
-    [self.node runAction:[SKAction scaleTo:0 duration:.5] completion:^{
-        [self removeNow];
-    }];
+    self.displayed=NO;
+    [self.node runAction:[SKAction sequence:@[[SKAction scaleTo:0 duration:.5], [SKAction removeFromParent]]]];
 }
 
 - (void)removeNow {

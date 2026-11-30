@@ -15,6 +15,7 @@ static double uniform(double min, double max) {
 @interface BBMyScene () <SKPhysicsContactDelegate>
 
 @property CGPoint targetOnScreen;//in scene coordinates
+@property (nonatomic) UITouch *steeringTouch;
 @property (strong, nonatomic) NSMutableSet *redBloodCells;//set of SKNodes
 @property (strong, nonatomic) NSMutableSet *whiteBloodCells;
 @property (strong, nonatomic) NSMutableSet *pathogens;
@@ -27,11 +28,15 @@ static double uniform(double min, double max) {
 @property (strong, nonatomic) SKLabelNode *scoreLabel;
 @property (strong, nonatomic) SKLabelNode *tutorialLabel;
 @property int tutorialMessage;
+@property CFTimeInterval nextTutorialTime;
+@property CFTimeInterval nextSpawnTime;
+@property BOOL gameEnded;
 
 @property double playerPower;
 @property (strong, nonatomic) SKLabelNode *powerLabel;
 
 @property int previousScore;
+@property int previousPower;
 
 @property CFTimeInterval playingTime;//goes up from zero
 @property CFTimeInterval currentTime;//system time of last frame
@@ -51,10 +56,20 @@ static double uniform(double min, double max) {
             [self stopPlasma];
         } else {
             self.physicsWorld.speed = 1;
+            self.currentTime = 0;
             [self movePlasma];
         }
     }
     _stopped=paused;
+}
+
+- (void)endGameWithMessage:(NSString *)message {
+    if (self.gameEnded) return;
+    self.gameEnded = YES;
+    self.stopped = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:PLAYER_DESTROYED object:self userInfo:@{@"message": message}];
+    });
 }
 
 - (SKLabelNode *)powerLabel {
@@ -135,6 +150,7 @@ static double uniform(double min, double max) {
 }
 
 - (void)didBeginContact:(SKPhysicsContact *)contact {
+    if (self.stopped) return;
     
     //check for objects touched by player
     BBRedBloodCell *redCell = (BBRedBloodCell *)[self.player otherObjectInCollision:contact possibleObjects:self.redBloodCells];
@@ -157,8 +173,8 @@ static double uniform(double min, double max) {
             [self.whiteBloodCells removeObject:whiteCell];
         } else {
             //[self.player grow];
-            [[NSNotificationCenter defaultCenter] postNotificationName:PLAYER_DESTROYED object:[NSString stringWithFormat:@"Stay away from white blood cells. They patrol the bloodstream, eliminating foreign bodies, like pathogens and robots."]];
-            [NSObject cancelPreviousPerformRequestsWithTarget:self];
+            [self endGameWithMessage:@"Stay away from white blood cells. They patrol the bloodstream, eliminating foreign bodies, like pathogens and robots."];
+            return;
         }
     }
     BBPathogen *pathogen = (BBPathogen *)[self.player otherObjectInCollision:contact possibleObjects:self.pathogens];
@@ -308,8 +324,7 @@ static double uniform(double min, double max) {
         _pathogensMissed=pathogensMissed;
         [self setPathogenGraphics];
         if (pathogensMissed>=self.startingLives) {
-            [[NSNotificationCenter defaultCenter] performSelector:@selector(postNotification:) withObject:[NSNotification notificationWithName:PLAYER_DESTROYED object:[NSString stringWithFormat:@"%@'s %@ can't just keep absorbing pathogens. You caught %d, but let %d past your defenses.", self.personsName, self.organProtecting, self.pathogensKilled, self.pathogensMissed]] afterDelay:0];
-            [NSObject cancelPreviousPerformRequestsWithTarget:self];
+            [self endGameWithMessage:[NSString stringWithFormat:@"%@'s %@ can't just keep absorbing pathogens. You caught %d, but let %d past your defenses.", self.personsName, self.organProtecting, self.pathogensKilled, self.pathogensMissed]];
         }
         self.plasma.speed*=pow(1.05, increase);
         self.speedMultiplier*=pow(1.05, increase);
@@ -461,6 +476,7 @@ static double uniform(double min, double max) {
 #define MAX_MALARIA_CREATED 1
 - (void)addMalaria {
     double malariaFrequency = WAIT_BETWEEN_ADDING*[self malariaFrequency];
+    NSMutableSet *burstCells = [NSMutableSet set];
     for (BBRedBloodCell *rbc in self.redBloodCells) {
         if ([rbc infectedMalaria] && uniform(0, 1)<malariaFrequency) {
             int randomNumber = uniform(MIN_MALARIA_CREATED, MAX_MALARIA_CREATED+1);
@@ -475,12 +491,20 @@ static double uniform(double min, double max) {
                 [self.pathogens addObject:malaria];
             }
             [rbc removeNow];
+            [burstCells addObject:rbc];
         }
     }
+    [self.redBloodCells minusSet:burstCells];
 }
 
 - (void)createObjects {
     if (!self.stopped) {
+        NSPredicate *attached = [NSPredicate predicateWithBlock:^BOOL(BBObject *object, NSDictionary *bindings) {
+            return object.attached;
+        }];
+        for (NSMutableSet *objects in @[self.redBloodCells, self.whiteBloodCells, self.pathogens]) {
+            [objects filterUsingPredicate:attached];
+        }
         //probability of adding red blood cell = WAIT_BETWEEN_ADDING * BLOOD_CELLS_PER_SECOND
         double redCells = WAIT_BETWEEN_ADDING * [self redCellFrequency];
         while (redCells>1) {
@@ -505,8 +529,6 @@ static double uniform(double min, double max) {
         [self addMalaria];
         [self addHIV];
     }
-    
-    [self performSelector:@selector(createObjects) withObject:nil afterDelay:WAIT_BETWEEN_ADDING];
 }
 
 -(id)initWithSize:(CGSize)size {    
@@ -544,8 +566,9 @@ static double uniform(double min, double max) {
         self.physicsWorld.gravity=CGVectorMake(0, 0);
         self.physicsWorld.contactDelegate=self;
         
-        //create run loop for creating new objects
-        [self performSelector:@selector(createObjects) withObject:nil afterDelay:WAIT_BETWEEN_ADDING];
+        self.nextSpawnTime = WAIT_BETWEEN_ADDING;
+        self.previousPower = -1;
+        self.previousScore = -1;
     }
     return self;
 }
@@ -556,20 +579,25 @@ static double uniform(double min, double max) {
         SKLabelNode *label = [[SKLabelNode alloc] initWithFontNamed:BBFONT];
         label.text=tutorialName;
         label.fontSize=25;
+        label.numberOfLines=0;
+        label.preferredMaxLayoutWidth=self.size.width-32;
+        label.lineBreakMode=NSLineBreakByWordWrapping;
+        label.verticalAlignmentMode=SKLabelVerticalAlignmentModeBottom;
         label.position=CGPointMake(self.size.width/2, 30);
         label.color=[SKColor whiteColor];
         [self addChild:label];
         self.tutorialLabel = label;
-        [self performSelector:@selector(displayTutorialMessage) withObject:nil afterDelay:2];
+        self.nextTutorialTime = 2;
     }
 }
 
 - (void)displayTutorialMessage {
-    if (self.tutorialMessage<self.tutorialMessages.count) {
-        self.tutorialLabel.text = self.tutorialMessages[self.tutorialMessage];
+    NSArray *messages = self.tutorialMessages;
+    if (self.tutorialMessage<messages.count) {
+        self.tutorialLabel.text = messages[self.tutorialMessage];
         self.tutorialMessage++;
-        [self performSelector:@selector(displayTutorialMessage) withObject:nil afterDelay:8];
     }
+    self.nextTutorialTime = self.tutorialMessage < messages.count ? self.playingTime + 8 : INFINITY;
 }
 
 - (NSArray *)tutorialMessages {
@@ -610,27 +638,32 @@ static double uniform(double min, double max) {
 }
 
 - (void)viewDidAppear {
-    self.view.showsNodeCount=NO;
-    self.view.showsFPS=NO;
-    //self.view.showsPhysics = YES; //this is so useful for debugging collisions!
-    //self.view.showsFields = YES;
-    [self movePlasma];
-    self.previousScore=-1;
-    //self.pathogensKilled=0;
-    [self performSelector:@selector(pathogenLabel) withObject:nil afterDelay:.01];
+    if (!self.stopped) [self movePlasma];
+    [self setPathogenGraphics];
 }
 
--(void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
-    self.touches++;
-    self.targetOnScreen =[[touches anyObject] locationInNode:self];
+- (void)resetTouchInput {
+    self.steeringTouch = nil;
 }
 
-- (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
-    self.touches--;
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (self.stopped || self.steeringTouch) return;
+    self.steeringTouch = touches.anyObject;
+    self.targetOnScreen = [self.steeringTouch locationInNode:self];
 }
 
-- (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
-    self.targetOnScreen=[[touches anyObject] locationInNode:self];
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (self.steeringTouch && [touches containsObject:self.steeringTouch]) [self resetTouchInput];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self touchesEnded:touches withEvent:event];
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (self.steeringTouch && [touches containsObject:self.steeringTouch]) {
+        self.targetOnScreen = [self.steeringTouch locationInNode:self];
+    }
 }
 
 - (BOOL)loops {
@@ -640,27 +673,33 @@ static double uniform(double min, double max) {
 -(void)update:(CFTimeInterval)currentTime {
     if (!self.stopped) {
         CFTimeInterval elapsedTime = currentTime-self.currentTime;
-        if (elapsedTime<0.5) {//game was probably paused if time between frames is this long. Don't count as part of playing time.
+        if (self.currentTime > 0 && elapsedTime >= 0 && elapsedTime < 0.5) {
             self.playingTime+=elapsedTime;
         }
         self.currentTime=currentTime;
-        
+
+        if (self.playingTime >= self.nextSpawnTime) {
+            [self createObjects];
+            self.nextSpawnTime = self.playingTime + WAIT_BETWEEN_ADDING;
+        }
+        if (self.tutorialLabel && self.playingTime >= self.nextTutorialTime) {
+            [self displayTutorialMessage];
+        }
         [self displayScore];
         
-        if (self.touches && self.playerPower>0) {
+        if (self.steeringTouch && self.playerPower>0) {
             CGPoint targetPoint = [self.plasma convertPoint:self.targetOnScreen fromNode:self];
             CGFloat forceAngle = atan2(targetPoint.y-self.player.position.y, targetPoint.x-self.player.position.x);
             CGFloat distance = sqrtf(pow(self.player.position.y-targetPoint.y, 2)+pow(self.player.position.x-targetPoint.x, 2));
             CGFloat acceleration = self.playerPower/100000 * distance;
             [self.player applyAcceleration:CGVectorMake(acceleration*cos(forceAngle), acceleration*sin(forceAngle))];
             
-            self.playerPower-=acceleration;
+            self.playerPower=MAX(0, self.playerPower-acceleration);
         }
         
-        static int prevPower = -1;
         int newPower = 5*self.playerPower/[BBRedBloodCell powerForLevelType:self.levelType];
-        if (prevPower!=newPower) {
-            prevPower=newPower;
+        if (self.previousPower!=newPower) {
+            self.previousPower=newPower;
             self.powerLabel.text=[NSString stringWithFormat:@"Fuel: %d", newPower];
         }
         
@@ -669,8 +708,8 @@ static double uniform(double min, double max) {
         int MAX_PLASMA_X = self.size.width+40;
         
         if ([self convertPoint:self.player.position fromNode:self.plasma].x<MIN_PLASMA_X) {
-            [[NSNotificationCenter defaultCenter] postNotificationName:PLAYER_DESTROYED object:[NSString stringWithFormat:@"%@'s having enough trouble without you getting a robot stuck in %@ %@.", self.personsName, [self possessivePronoun], [self organProtecting]]];
-            [NSObject cancelPreviousPerformRequestsWithTarget:self];
+            [self endGameWithMessage:[NSString stringWithFormat:@"%@'s having enough trouble without you getting a robot stuck in %@ %@.", self.personsName, [self possessivePronoun], [self organProtecting]]];
+            return;
         }
         
         //remove off-screen objects
@@ -684,24 +723,34 @@ static double uniform(double min, double max) {
                     if (![self.player nodeIs:node]) {
                         [node removeFromParent];
                     }
-                    for (BBPathogen *pathogen in self.pathogens) {
-                        if ([pathogen nodeIs:node]) {
-                            pathogen.displayed=NO;
-                            self.pathogensMissed++;
-                        }
-                    }
-                    for (BBWhiteBloodCell *wbc in self.whiteBloodCells) {
-                        if ([wbc nodeIs:node]) {
-                            wbc.displayed=NO;
-                            self.pathogensMissed+=[wbc score];
-                        }
-                    }
+                    [self removeEscapedNode:node];
+                    if (self.gameEnded) return;
                 }
                 
             }
         }
     }
     //previousTime=currentTime;
+}
+
+- (void)removeEscapedNode:(SKNode *)node {
+    for (NSMutableSet *objects in @[self.pathogens, self.whiteBloodCells, self.redBloodCells]) {
+        BBObject *escaped = nil;
+        for (BBObject *object in objects) {
+            if ([object nodeIs:node]) {
+                escaped = object;
+                break;
+            }
+        }
+        if (!escaped) continue;
+        if (escaped.displayed) {
+            if ([escaped isKindOfClass:[BBPathogen class]]) self.pathogensMissed++;
+            if ([escaped isKindOfClass:[BBWhiteBloodCell class]]) self.pathogensMissed += [(BBWhiteBloodCell *)escaped score];
+        }
+        escaped.displayed = NO;
+        [objects removeObject:escaped];
+        break;
+    }
 }
 
 @end

@@ -14,7 +14,6 @@
 
 @property BOOL opened;
 @property BBMyScene *scene;
-@property BBLevelType levelType;
 
 @property BOOL leaving;
 @property UIImage *storedScreenshot;
@@ -24,47 +23,31 @@
 
 @implementation BBViewController
 
-//code from http://stackoverflow.com/questions/158914/cropping-a-uiimage
-- (UIImage *)cropImage:(UIImage *)img toRect:(CGRect)rect {
-    if (img.scale > 1.0f) {
-        rect = CGRectMake(rect.origin.x * img.scale,
-                          rect.origin.y * img.scale,
-                          rect.size.width * img.scale,
-                          rect.size.height * img.scale);
-    }
-    
-    CGImageRef imageRef = CGImageCreateWithImageInRect(img.CGImage, rect);
-    UIImage *result = [UIImage imageWithCGImage:imageRef scale:img.scale orientation:img.imageOrientation];
-    CGImageRelease(imageRef);
-    return result;
-}
-
-//code from http://stackoverflow.com/questions/13007512/how-to-take-a-round-screen-shot
-- (UIImage *)screenShot
-{
-    UIGraphicsBeginImageContext(self.view.bounds.size);
-    [self.view drawViewHierarchyInRect:self.view.bounds afterScreenUpdates:YES];
-    UIImage *viewImage = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    UIImage *croppedImage = viewImage;//[self cropImage:viewImage toRect:self.view.frame];
-    return croppedImage;
+- (UIImage *)screenShot {
+    CGRect bounds = self.view.bounds;
+    if (CGRectIsEmpty(bounds)) return nil;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:bounds];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [self.view drawViewHierarchyInRect:bounds afterScreenUpdates:YES];
+    }];
 }
 
 - (void)prepareForSegue:(UIStoryboardSegue *)segue sender:(id)sender {
     if ([segue.identifier isEqualToString:@"GameOver"] || [segue.identifier isEqualToString:@"Pause"]) {
         BBGameOverViewController *gameOver = segue.destinationViewController;
-        if (!self.tutorialName) {
+        gameOver.justPaused = [segue.identifier isEqualToString:@"Pause"];
+        if (!self.tutorialName && !gameOver.justPaused) {
             gameOver.highScore=[self.delegate scoreIsHighscore:self.scene.score];
             [self.delegate gameHasScore:self.scene.score];
         }
         gameOver.initialImage = self.storedScreenshot;
         gameOver.delegate=self;
-        gameOver.justPaused = [segue.identifier isEqualToString:@"Pause"];
         gameOver.message = self.storedMessage;
     }
 }
 
 - (void)toMenu:(BBGameOverViewController *)vc {
+    if (vc.justPaused && !self.tutorialName) [self.delegate gameHasScore:self.scene.score];
     [self dismissViewControllerAnimated:NO completion:^{
         [self.delegate gameOver:self];
     }];
@@ -72,23 +55,12 @@
 
 - (void)playerGone:(NSNotification *)gameOverNotification  {
     if (!self.leaving) {
-        //if (!self.tutorialName) [self.delegate gameHasScore:self.scene.score];
         self.leaving=YES;
-        self.scene.physicsWorld.speed=0;
-        self.scene.speed=0;
         //present game over interface
         self.storedScreenshot=[self screenShot];
-        self.storedMessage=gameOverNotification.object;
+        self.storedMessage=gameOverNotification.userInfo[@"message"];
         [self performSegueWithIdentifier:@"GameOver" sender:self];
     }
-}
-
-- (void)viewDidLoad
-{
-    [super viewDidLoad];
-    
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playerGone:) name:PLAYER_DESTROYED object:nil];
-    
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -97,53 +69,56 @@
 }
 
 - (void)viewDidLayoutSubviews {
-    if (!self.opened) {
+    [super viewDidLayoutSubviews];
+    if (!self.opened && !CGRectIsEmpty(self.view.bounds)) {
         // Configure the view.
         SKView * skView = (SKView *)self.view;
         
-        //I think these are for debugging
-        skView.showsFPS = YES;
-        skView.showsNodeCount = YES;
-        
         // Create and configure the scene.
         self.scene = [BBMyScene sceneWithSize:skView.bounds.size];
-        self.scene.scaleMode = SKSceneScaleModeAspectFill;
+        self.scene.scaleMode = SKSceneScaleModeAspectFit;
         self.scene.levelType=self.levelType;
         self.scene.tutorialName=self.tutorialName;
         
-        // Present the scene.
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playerGone:) name:PLAYER_DESTROYED object:self.scene];
+        skView.backgroundColor = UIColor.blackColor;
         [skView presentScene:self.scene];
         
         UITapGestureRecognizer *tapper = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(showMenu:)];
         tapper.numberOfTouchesRequired=2;
         [self.view addGestureRecognizer:tapper];
+
+        UIButton *pause = [UIButton buttonWithType:UIButtonTypeSystem];
+        [pause setTitle:@"Pause" forState:UIControlStateNormal];
+        [pause setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        pause.backgroundColor = [UIColor colorWithWhite:0 alpha:0.6];
+        pause.layer.cornerRadius = 10;
+        pause.translatesAutoresizingMaskIntoConstraints = NO;
+        [pause addTarget:self action:@selector(showMenu:) forControlEvents:UIControlEventTouchUpInside];
+        [self.view addSubview:pause];
+        [NSLayoutConstraint activateConstraints:@[
+            [pause.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
+            [pause.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
+            [pause.widthAnchor constraintEqualToConstant:72],
+            [pause.heightAnchor constraintEqualToConstant:44]
+        ]];
+        self.opened=YES;
     }
-    self.opened=YES;
 }
 
-- (void)showMenu:(UITapGestureRecognizer *)tapper {
-    self.scene.stopped=!self.scene.stopped;
-    //if (!self.tutorialName) [self.delegate gameHasScore:self.scene.score];
-    self.scene.touches = 0;
+- (void)showMenu:(id)sender {
+    if (self.scene.stopped || self.presentedViewController) return;
+    self.scene.stopped=YES;
+    [self.scene resetTouchInput];
     self.storedScreenshot=[self screenShot];
-    [self performSegueWithIdentifier:@"Pause" sender:tapper];
+    [self performSegueWithIdentifier:@"Pause" sender:sender];
 }
 
 - (void)resume:(BBGameOverViewController *)vc {
     [self dismissViewControllerAnimated:NO completion:^{
-        self.scene.touches=0;
+        [self.scene resetTouchInput];
         self.scene.stopped=NO;
     }];
-}
-
-- (BOOL)shouldAutorotate
-{
-    return YES;
-}
-
-- (NSUInteger)supportedInterfaceOrientations
-{
-    return UIInterfaceOrientationMaskLandscape;
 }
 
 - (void)didReceiveMemoryWarning

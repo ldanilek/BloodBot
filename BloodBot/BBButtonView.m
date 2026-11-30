@@ -40,8 +40,19 @@
     if (self=[super initWithFrame:frame]) {
         //UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tap:)];
         self.backgroundColor=[UIColor clearColor];
+        self.isAccessibilityElement=YES;
+        self.accessibilityTraits=UIAccessibilityTraitButton;
     }
     return self;
+}
+
+- (NSString *)accessibilityLabel {
+    return self.text;
+}
+
+- (BOOL)accessibilityActivate {
+    [self.delegate buttonPressed:self];
+    return YES;
 }
 
 - (void)setDepressed:(BOOL)depressed {
@@ -64,11 +75,10 @@
     }
 }
 
-#define CANCEL_DISTANCE 50
 #define IPAD_CANCEL_DISTANCE 100
 
 - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
-    int cancel = UIUserInterfaceIdiomPad==UI_USER_INTERFACE_IDIOM() ? IPAD_CANCEL_DISTANCE: CANCEL_DISTANCE;
+    int cancel = IPAD_CANCEL_DISTANCE;
     UITouch *touch = [touches anyObject];
     CGPoint touchplace = [touch locationInView:self];
     self.depressed=CGRectContainsPoint(self.bounds, touchplace) || sqrt(pow(touchplace.x-self.bounds.size.width/2, 2)+pow(touchplace.y-self.bounds.size.height/2, 2))<cancel;
@@ -89,7 +99,6 @@
 }
 
 #define STAR_SIZE 20.
-#define SMALL_STAR_SIZE 10.
 
 // Only override drawRect: if you perform custom drawing.
 // An empty implementation adversely affects performance during animation.
@@ -107,7 +116,7 @@
     }
     if (self.starColor) {
         UIBezierPath *star = [UIBezierPath bezierPath];
-        double size = UIUserInterfaceIdiomPad==UI_USER_INTERFACE_IDIOM()?STAR_SIZE:SMALL_STAR_SIZE;
+        double size = STAR_SIZE;
         CGPoint center = CGPointMake(size,size);
         CGFloat radius1 = size;
         CGFloat radius2 = size/2;
