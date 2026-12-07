@@ -8,6 +8,7 @@
 
 #import <UIKit/UIKit.h>
 #import <SpriteKit/SpriteKit.h>
+#import "BBObject.h"
 
 @class BBViewController;
 
@@ -24,5 +25,6 @@
 
 @property (weak) id <BBGameDelegate> delegate;
 @property (strong, nonatomic) NSString *tutorialName;
+@property (nonatomic) BBLevelType levelType;
 
 @end

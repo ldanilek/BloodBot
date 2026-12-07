@@ -12,7 +12,8 @@
 
 @interface BBChooserViewController () <UIScrollViewDelegate>
 
-@property BOOL laidOut;
+@property CGSize layoutSize;
+@property (nonatomic) NSArray<UIView *> *choiceViews;
 @property (weak) UIPageControl *pager;
 
 @end
@@ -20,23 +21,24 @@
 @implementation BBChooserViewController
 
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
-    int choice = (scrollView.contentOffset.x+5)/scrollView.bounds.size.width;
-    NSString *d; NSString *img;
-    NSString *name = [self nameForChoice:choice description:&d imageName:&img];
-    [self.delegate chooser:self chose:choice named:name];
+    CGFloat width = scrollView.bounds.size.width;
+    if (width > 0) [self selectChoice:(int)lround(scrollView.contentOffset.x / width)];
+}
+
+- (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate {
+    if (!decelerate) [self scrollViewDidEndDecelerating:scrollView];
+}
+
+- (void)selectChoice:(int)choice {
+    if (choice < 0 || choice >= [self choiceCount]) return;
+    self.currentChoice=choice;
     self.pager.currentPage=choice;
+    NSString *description;
+    NSString *name = [self nameForChoice:choice description:&description];
+    [self.delegate chooser:self chose:choice named:name];
 }
 
-- (id)initWithNibName:(NSString *)nibNameOrNil bundle:(NSBundle *)nibBundleOrNil
-{
-    self = [super initWithNibName:nibNameOrNil bundle:nibBundleOrNil];
-    if (self) {
-        // Custom initialization
-    }
-    return self;
-}
-
-- (NSString *)nameForChoice:(int)choice description:(NSString **)description imageName:(NSString **)imageName {
+- (NSString *)nameForChoice:(int)choice description:(NSString **)description {
     NSString *name;
     switch (self.chooserType) {
         case BBPersonChooser:
@@ -117,15 +119,15 @@
 - (UIView *)viewForChoice:(int)choice {
     UIView *view = [[UIView alloc] initWithFrame:CGRectMake(choice*self.view.bounds.size.width, 0, self.view.bounds.size.width, self.view.bounds.size.height)];
     NSString *description;
-    NSString *imageName;
-    NSString *name = [self nameForChoice:choice description:&description imageName:&imageName];
+    NSString *name = [self nameForChoice:choice description:&description];
     CGSize LABEL_SIZE = CGSizeMake(self.view.bounds.size.width, 50);
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(view.bounds.size.width/2-LABEL_SIZE.width/2, 30, LABEL_SIZE.width, LABEL_SIZE.height)];
     label.textAlignment=NSTextAlignmentCenter;
+    label.adjustsFontSizeToFitWidth=YES;
     label.font=[UIFont fontWithName:BBFONT size:35];
     label.text=name;
     [view addSubview:label];
-    CGSize DESCRIPTION_SIZE = CGSizeMake(view.bounds.size.width-40, 300);
+    CGSize DESCRIPTION_SIZE = CGSizeMake(MAX(0, view.bounds.size.width-40), MAX(0, view.bounds.size.height-146));
     UITextView *textView = [[UITextView alloc] initWithFrame:CGRectMake(view.bounds.size.width/2-DESCRIPTION_SIZE.width/2, 100, DESCRIPTION_SIZE.width, DESCRIPTION_SIZE.height)];
     textView.editable=NO;
     textView.font=[UIFont fontWithName:BBFONT size:20];
@@ -158,35 +160,42 @@
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+    self.scrollView.accessibilityIdentifier=@"levelChooser";
+    self.scrollView.showsHorizontalScrollIndicator=NO;
+    self.scrollView.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+    self.scrollView.pagingEnabled=YES;
+    self.scrollView.delegate=self;
+    UIPageControl *pages = [[UIPageControl alloc] initWithFrame:CGRectZero];
+    pages.numberOfPages=[self choiceCount];
+    pages.currentPage=self.currentChoice;
+    pages.pageIndicatorTintColor = [UIColor colorWithWhite:0 alpha:0.2];
+    pages.currentPageIndicatorTintColor = [UIColor colorWithWhite:0.6 alpha:1];
+    [pages addTarget:self action:@selector(pagerChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.view addSubview:pages];
+    self.pager=pages;
 }
 
 - (void)pagerChanged:(UIPageControl *)pager {
-    [self.scrollView scrollRectToVisible:CGRectMake(pager.currentPage*self.view.bounds.size.width, 0, self.view.bounds.size.width, self.view.bounds.size.height) animated:YES];
-    NSString *d; NSString *img;
-    NSString *name = [self nameForChoice:(int)pager.currentPage description:&d imageName:&img];
-    [self.delegate chooser:self chose:(int)pager.currentPage named:name];
+    [self selectChoice:(int)pager.currentPage];
+    [self.scrollView setContentOffset:CGPointMake(self.currentChoice * self.layoutSize.width, 0) animated:YES];
 }
 
 - (void)viewDidLayoutSubviews {
-    if (!self.laidOut) {
-        self.laidOut=YES;
+    [super viewDidLayoutSubviews];
+    CGSize size = self.view.bounds.size;
+    if (size.width > 0 && size.height > 0 && !CGSizeEqualToSize(size, self.layoutSize)) {
+        self.layoutSize=size;
+        for (UIView *page in self.choiceViews) [page removeFromSuperview];
+        NSMutableArray<UIView *> *choices = [NSMutableArray array];
         for (int i=0; i<[self choiceCount]; i++) {
-            [self.scrollView addSubview:[self viewForChoice:i]];
+            UIView *page = [self viewForChoice:i];
+            [choices addObject:page];
+            [self.scrollView addSubview:page];
         }
-        self.scrollView.showsHorizontalScrollIndicator=NO;
-#define PAGER_HEIGHT 25
-        UIPageControl *pages = [[UIPageControl alloc] initWithFrame:CGRectMake(0, self.view.bounds.size.height-PAGER_HEIGHT, self.view.bounds.size.width, PAGER_HEIGHT)];
-        pages.numberOfPages=[self choiceCount];
-        pages.currentPage=self.currentChoice;
-        pages.pageIndicatorTintColor = [UIColor colorWithRed:0 green:0 blue:0 alpha:.2];
-        pages.currentPageIndicatorTintColor = [UIColor colorWithRed:.6 green:.6 blue:.6 alpha:1];
-        [self.view addSubview:pages];
-        self.pager=pages;
-        [self.pager addTarget:self action:@selector(pagerChanged:) forControlEvents:UIControlEventValueChanged];
-        self.scrollView.contentSize = CGSizeMake(self.view.bounds.size.width*[self choiceCount], self.view.bounds.size.height);
-        self.scrollView.pagingEnabled=YES;
-        [self.scrollView scrollRectToVisible:CGRectMake(self.currentChoice*self.view.bounds.size.width, 0, self.view.bounds.size.width, self.view.bounds.size.height) animated:NO];
-        self.scrollView.delegate=self;
+        self.choiceViews=choices;
+        self.pager.frame=CGRectMake(0, size.height-44, size.width, 44);
+        self.scrollView.contentSize = CGSizeMake(size.width*[self choiceCount], size.height);
+        [self.scrollView setContentOffset:CGPointMake(self.currentChoice * size.width, 0) animated:NO];
     }
 }
 

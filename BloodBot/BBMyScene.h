@@ -28,7 +28,7 @@
 
 @property (nonatomic) BOOL stopped;
 
-@property int touches;
+- (void)resetTouchInput;
 - (int)score;
 
 @end

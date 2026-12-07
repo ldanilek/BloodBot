@@ -18,7 +18,7 @@
                                 <fontDescription key="fontDescription" name="MarkerFelt-Wide" family="Marker Felt" pointSize="18"/>
                                 <state key="normal" title="Choose Patient"/>
                                 <connections>
-                                    <segue destination="2zr-e7-wA4" kind="popover" popoverAnchorView="Zaf-uV-w3C" id="eqv-ET-sdg">
+                                    <segue destination="2zr-e7-wA4" kind="popoverPresentation" popoverAnchorView="Zaf-uV-w3C" id="eqv-ET-sdg">
                                         <popoverArrowDirection key="popoverArrowDirection" up="YES" down="YES" left="YES" right="YES"/>
                                     </segue>
                                 </connections>
@@ -29,7 +29,7 @@
                                 <fontDescription key="fontDescription" name="MarkerFelt-Wide" family="Marker Felt" pointSize="18"/>
                                 <state key="normal" title="Choose Location"/>
                                 <connections>
-                                    <segue destination="2zr-e7-wA4" kind="popover" popoverAnchorView="vL4-Pl-wU8" id="Ofj-hc-NK3">
+                                    <segue destination="2zr-e7-wA4" kind="popoverPresentation" popoverAnchorView="vL4-Pl-wU8" id="Ofj-hc-NK3">
                                         <popoverArrowDirection key="popoverArrowDirection" up="YES" down="YES" left="YES" right="YES"/>
                                     </segue>
                                 </connections>
@@ -40,7 +40,7 @@
                                 <fontDescription key="fontDescription" name="MarkerFelt-Wide" family="Marker Felt" pointSize="18"/>
                                 <state key="normal" title="Choose Disease"/>
                                 <connections>
-                                    <segue destination="2zr-e7-wA4" kind="popover" popoverAnchorView="dsh-mK-pEZ" id="OHX-PF-TWY">
+                                    <segue destination="2zr-e7-wA4" kind="popoverPresentation" popoverAnchorView="dsh-mK-pEZ" id="OHX-PF-TWY">
                                         <popoverArrowDirection key="popoverArrowDirection" up="YES" down="YES" left="YES" right="YES"/>
                                     </segue>
                                 </connections>
@@ -93,8 +93,12 @@
                         <outlet property="locationLabel" destination="Rkx-rL-QSF" id="aUq-NM-hYD"/>
                         <outlet property="pathogenLabel" destination="lW2-bV-nXe" id="TUT-Ib-KGj"/>
                         <outlet property="personLabel" destination="VpH-kL-gQu" id="cfM-MR-6M2"/>
+                        <outlet property="tutorialsLabel" destination="cKu-gq-QOL" id="BBo-Tu-Ttl"/>
                         <outlet property="tutorialsView" destination="jrK-fR-Hhv" id="M7E-hm-J2R"/>
-                        <segue destination="BV1-FR-VrT" kind="modal" identifier="Play" id="hV8-SA-Hbu"/>
+                        <outletCollection property="choiceButtons" destination="Zaf-uV-w3C" id="BBo-Ch-Pat"/>
+                        <outletCollection property="choiceButtons" destination="vL4-Pl-wU8" id="BBo-Ch-Loc"/>
+                        <outletCollection property="choiceButtons" destination="dsh-mK-pEZ" id="BBo-Ch-Dis"/>
+                        <segue destination="BV1-FR-VrT" kind="presentation" identifier="Play" modalPresentationStyle="fullScreen" id="hV8-SA-Hbu"/>
                     </connections>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="bCw-eZ-xRr" userLabel="First Responder" sceneMemberID="firstResponder"/>
@@ -112,8 +116,8 @@
                     </view>
                     <simulatedOrientationMetrics key="simulatedOrientationMetrics" orientation="landscapeRight"/>
                     <connections>
-                        <segue destination="pEd-Dy-APZ" kind="modal" identifier="GameOver" modalTransitionStyle="crossDissolve" id="Thd-9R-hXV"/>
-                        <segue destination="pEd-Dy-APZ" kind="modal" identifier="Pause" modalTransitionStyle="crossDissolve" id="66z-f8-F9t"/>
+                        <segue destination="pEd-Dy-APZ" kind="presentation" identifier="GameOver" modalPresentationStyle="fullScreen" modalTransitionStyle="crossDissolve" id="Thd-9R-hXV"/>
+                        <segue destination="pEd-Dy-APZ" kind="presentation" identifier="Pause" modalPresentationStyle="fullScreen" modalTransitionStyle="crossDissolve" id="66z-f8-F9t"/>
                     </connections>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="SZV-WD-TEh" sceneMemberID="firstResponder"/>
@@ -150,7 +154,6 @@
                         </subviews>
                         <color key="backgroundColor" white="1" alpha="1" colorSpace="custom" customColorSpace="calibratedWhite"/>
                     </view>
-                    <value key="contentSizeForViewInPopover" type="size" width="300" height="400"/>
                     <freeformSimulatedSizeMetrics key="simulatedDestinationMetrics"/>
                     <size key="freeformSize" width="300" height="400"/>
                     <connections>
