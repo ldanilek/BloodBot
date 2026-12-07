@@ -7,6 +7,8 @@
 //
 
 #import <XCTest/XCTest.h>
+#import "../BloodBot/BBChooserViewController.h"
+#import "../BloodBot/BBMenuViewController.h"
 #import "../BloodBot/BBMyScene.h"
 
 @interface BBMyScene (Testing)
@@ -49,6 +51,31 @@
 - (void)testExample
 {
     //XCTFail(@"No implementation for \"%s\"", __PRETTY_FUNCTION__);
+}
+
+- (void)testChooserRemainsAPopoverInCompactWidth {
+    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
+    UIStoryboard *storyboard = [UIStoryboard storyboardWithName:@"Main_iPad" bundle:nil];
+    BBMenuViewController *menu = [storyboard instantiateInitialViewController];
+    window.rootViewController = menu;
+    window.hidden = NO;
+    [menu.view layoutIfNeeded];
+    XCTAssertEqual(menu.traitCollection.horizontalSizeClass, UIUserInterfaceSizeClassCompact);
+
+    UIButton *patient = (UIButton *)[menu.view viewWithTag:BBPersonChooser];
+    [patient sendActionsForControlEvents:UIControlEventTouchUpInside];
+    BBChooserViewController *chooser = (BBChooserViewController *)menu.presentedViewController;
+    XCTAssertTrue([chooser isKindOfClass:BBChooserViewController.class]);
+    NSPredicate *presented = [NSPredicate predicateWithFormat:@"beingPresented == NO"];
+    XCTNSPredicateExpectation *presentation = [[XCTNSPredicateExpectation alloc] initWithPredicate:presented object:chooser];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[presentation] timeout:5], XCTWaiterResultCompleted);
+    [chooser.view layoutIfNeeded];
+    XCTAssertTrue([chooser.presentationController isKindOfClass:UIPopoverPresentationController.class]);
+    XCTAssertLessThan(chooser.view.bounds.size.width, menu.view.bounds.size.width);
+    [menu dismissViewControllerAnimated:NO completion:nil];
+    window.hidden = YES;
 }
 
 - (BBMyScene *)makeScene {

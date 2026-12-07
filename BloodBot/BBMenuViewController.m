@@ -14,7 +14,7 @@
 
 #define HIGH_SCORE_KEY @"High scores for each level"
 
-@interface BBMenuViewController () <BBButtonDelegate, BBChooserDelegate, BBGameDelegate>
+@interface BBMenuViewController () <BBButtonDelegate, BBChooserDelegate, BBGameDelegate, UIPopoverPresentationControllerDelegate>
 
 @property (nonatomic) IBOutletCollection(UIButton) NSArray<UIButton *> *choiceButtons;
 @property (nonatomic, weak) IBOutlet UILabel *tutorialsLabel;
@@ -107,6 +107,7 @@
     } else {
         BBChooserViewController *chooser = segue.destinationViewController;
         chooser.preferredContentSize = CGSizeMake(300, 400);
+        chooser.popoverPresentationController.delegate = self;
         chooser.chooserType=(BBChooserType)sender.tag;
         chooser.delegate=self;
         switch ((BBChooserType)sender.tag) {
@@ -126,6 +127,10 @@
             break;
         }
     }
+}
+
+- (UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)controller traitCollection:(UITraitCollection *)traitCollection {
+    return UIModalPresentationNone;
 }
 
 - (BBButtonView *)makeButton:(NSString *)buttonText {
