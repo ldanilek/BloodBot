@@ -24,30 +24,13 @@
 
 @implementation BBViewController
 
-//code from http://stackoverflow.com/questions/158914/cropping-a-uiimage
-- (UIImage *)cropImage:(UIImage *)img toRect:(CGRect)rect {
-    if (img.scale > 1.0f) {
-        rect = CGRectMake(rect.origin.x * img.scale,
-                          rect.origin.y * img.scale,
-                          rect.size.width * img.scale,
-                          rect.size.height * img.scale);
-    }
-    
-    CGImageRef imageRef = CGImageCreateWithImageInRect(img.CGImage, rect);
-    UIImage *result = [UIImage imageWithCGImage:imageRef scale:img.scale orientation:img.imageOrientation];
-    CGImageRelease(imageRef);
-    return result;
-}
-
-//code from http://stackoverflow.com/questions/13007512/how-to-take-a-round-screen-shot
-- (UIImage *)screenShot
-{
-    UIGraphicsBeginImageContext(self.view.bounds.size);
-    [self.view drawViewHierarchyInRect:self.view.bounds afterScreenUpdates:YES];
-    UIImage *viewImage = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    UIImage *croppedImage = viewImage;//[self cropImage:viewImage toRect:self.view.frame];
-    return croppedImage;
+- (UIImage *)screenShot {
+    CGRect bounds = self.view.bounds;
+    if (CGRectIsEmpty(bounds)) return nil;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:bounds];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [self.view drawViewHierarchyInRect:bounds afterScreenUpdates:YES];
+    }];
 }
 
 - (void)prepareForSegue:(UIStoryboardSegue *)segue sender:(id)sender {
@@ -134,16 +117,6 @@
         self.scene.touches=0;
         self.scene.stopped=NO;
     }];
-}
-
-- (BOOL)shouldAutorotate
-{
-    return YES;
-}
-
-- (NSUInteger)supportedInterfaceOrientations
-{
-    return UIInterfaceOrientationMaskLandscape;
 }
 
 - (void)didReceiveMemoryWarning

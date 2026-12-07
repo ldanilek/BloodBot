@@ -12,6 +12,10 @@
 
 @interface BBAppDelegate : UIResponder <UIApplicationDelegate>
 
+@end
+
+@interface BBSceneDelegate : UIResponder <UIWindowSceneDelegate>
+
 @property (strong, nonatomic) UIWindow *window;
 
 @end
