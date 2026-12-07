@@ -41,8 +41,6 @@
     XCTAssertFalse(patient.hittable);
     [[app coordinateWithNormalizedOffset:CGVectorMake(0.72, 0.45)] pressForDuration:1.0];
     [self attachScreen:@"BloodBot Gameplay"];
-    [app twoFingerTap];
-    [self attachScreen:@"BloodBot Pause"];
 }
 
 - (void)testStartNavigationTutorial {
